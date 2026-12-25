@@ -1,0 +1,696 @@
+{
+  "name": "Gmail Invoice Email to Google Sheets Expense Tracker (Deduplicated)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### How it works\nThis workflow automatically captures incoming invoice and receipt emails from Gmail, extracts key accounting fields without paid AI APIs, prevents duplicate rows, and logs clean expense records into Google Sheets.\n\nWhen a matching email arrives, the workflow parses the vendor name, invoice number, currency, total amount, and attachment filenames. It checks your `Expenses` sheet by Gmail `message_id` to skip duplicates. Complete records are appended to `Expenses` and labeled in Gmail, while ambiguous emails missing a clear total are routed to a `Needs_Review` tab so no bill is silently missed.\n\n### Setup\n1. Create a Google Sheet with two tabs: `Expenses` and `Needs_Review` (columns: `message_id`, `received_date`, `vendor_name`, `invoice_number`, `currency`, `amount`, `status`, `attachment_names`, `gmail_thread_url`, `parse_notes`, `logged_at`).\n2. Connect your **Gmail OAuth2** and **Google Sheets OAuth2** credentials to the respective nodes.\n3. Open **Set Tracker Configuration** and replace `REPLACE_WITH_YOUR_GOOGLE_SHEET_ID` with your Spreadsheet ID.\n4. Optionally select a Gmail label in **Mark Email as Processed**.\n5. Run a test with both a standard invoice email and a plain email without an amount to verify both branches.\n\n### Customization\n- Adjust the Gmail search filter in **Watch Incoming Invoice Emails** to target specific senders or labels.\n- Update `default_currency` or regex patterns in **Parse Invoice Metadata** for regional date or currency formats.\n- Add a Slack or email alert node after **Log to Manual Review Queue** if you want instant notifications for unparsed invoices.",
+        "height": 740,
+        "width": 480,
+        "color": 1
+      },
+      "id": "a1000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger & Configuration\nPolls Gmail for invoice/receipt emails and loads centralized sheet settings so you only edit placeholders in one place.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "a1000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Important Setup Step\nReplace `REPLACE_WITH_YOUR_GOOGLE_SHEET_ID` in **Set Tracker Configuration** and connect your own Gmail & Google Sheets credentials before activating.",
+        "height": 150,
+        "width": 360,
+        "color": 3
+      },
+      "id": "a1000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note - Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Extract & Lookup\nParses vendor, invoice number, currency, and total amount locally, then checks if the email `message_id` is already logged.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "a1000001-0000-4000-8000-000000000004",
+      "name": "Sticky Note - Extract",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Deduplicate & Validate\nBlocks already-logged emails and routes records with missing or zero amounts to manual review.",
+        "height": 400,
+        "width": 540,
+        "color": 7
+      },
+      "id": "a1000001-0000-4000-8000-000000000005",
+      "name": "Sticky Note - Route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Log to Sheets & Mark Processed\nAppends verified expenses to `Expenses` and marks the email processed; incomplete bills go to `Needs_Review`.",
+        "height": 480,
+        "width": 620,
+        "color": 7
+      },
+      "id": "a1000001-0000-4000-8000-000000000006",
+      "name": "Sticky Note - Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 15,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "subject:(invoice OR receipt OR bill OR statement OR payment) -in:sent -in:drafts"
+        },
+        "options": {
+          "downloadAttachments": false
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000001",
+      "name": "Watch Incoming Invoice Emails",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-sheet-id",
+              "name": "config.spreadsheet_id",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-expenses-tab",
+              "name": "config.expenses_sheet_name",
+              "value": "Expenses",
+              "type": "string"
+            },
+            {
+              "id": "cfg-review-tab",
+              "name": "config.review_sheet_name",
+              "value": "Needs_Review",
+              "type": "string"
+            },
+            {
+              "id": "cfg-currency",
+              "name": "config.default_currency",
+              "value": "USD",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000002",
+      "name": "Set Tracker Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const email = $json;\nconst cfg = email.config || {};\nconst defaultCurrency = cfg.default_currency || 'USD';\n\nconst messageId = email.id || email.messageId || '';\nconst threadId = email.threadId || messageId;\nconst subject = String(email.subject || '');\nconst textBody = String(email.text || email.snippet || '');\nconst combinedText = `${subject}\\n${textBody}`;\n\n// Parse sender / vendor\nconst fromRaw = typeof email.from === 'string'\n  ? email.from\n  : (email.from?.text || email.from?.value?.[0]?.name || email.from?.value?.[0]?.address || '');\n\nlet vendorName = fromRaw.replace(/<[^>]+>/g, '').replace(/\"/g, '').trim();\nif (!vendorName) {\n  const domainMatch = fromRaw.match(/@([a-zA-Z0-9-]+)\\./);\n  vendorName = domainMatch ? domainMatch[1] : 'Unknown Vendor';\n}\n\n// Parse received date (YYYY-MM-DD)\nlet receivedDate = '';\nif (email.date) {\n  const d = new Date(email.date);\n  if (!Number.isNaN(d.getTime())) {\n    receivedDate = d.toISOString().slice(0, 10);\n  }\n}\nif (!receivedDate) {\n  receivedDate = new Date().toISOString().slice(0, 10);\n}\n\n// Extract invoice / receipt number\nconst invMatch = combinedText.match(/(?:invoice|receipt|order|bill)\\s*(?:no\\.?|number|#|:)?\\s*[:#]?\\s*([A-Z0-9][A-Z0-9-]{2,24})/i);\nconst invoiceNumber = invMatch ? invMatch[1].trim() : '';\n\n// Extract currency and total amount (prioritize explicit Total / Amount Due lines)\nconst currencyMap = {\n  '$': defaultCurrency,\n  'US$': 'USD',\n  'USD': 'USD',\n  '€': 'EUR',\n  'EUR': 'EUR',\n  '£': 'GBP',\n  'GBP': 'GBP',\n  'NT$': 'TWD',\n  'TWD': 'TWD',\n  'CAD': 'CAD',\n  'AUD': 'AUD'\n};\n\nlet currency = defaultCurrency;\nlet amount = null;\nlet parseNotes = [];\n\nconst priorityAmountRegex = /(?:total\\s*(?:due|paid|amount)?|amount\\s*(?:due|paid)|grand\\s*total|balance\\s*due)[^\\n\\d$€£]{0,20}(US\\$|NT\\$|USD|EUR|GBP|CAD|AUD|[$€£])\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)/i;\nconst fallbackAmountRegex = /(US\\$|NT\\$|USD|EUR|GBP|CAD|AUD|[$€£])\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)/i;\n\nconst match = combinedText.match(priorityAmountRegex) || combinedText.match(fallbackAmountRegex);\nif (match) {\n  const rawSymbol = match[1].toUpperCase();\n  currency = currencyMap[rawSymbol] || currencyMap[match[1]] || defaultCurrency;\n  const parsedNum = Number(match[2].replace(/,/g, ''));\n  if (!Number.isNaN(parsedNum) && parsedNum > 0) {\n    amount = parsedNum;\n  } else {\n    parseNotes.push('Matched amount token was zero or invalid');\n  }\n} else {\n  parseNotes.push('No currency/amount pattern found in subject or body (may be inside PDF attachment only)');\n}\n\nif (!invoiceNumber) {\n  parseNotes.push('Invoice number not detected');\n}\n\n// Collect attachment names if available\nconst attachmentNames = [];\nif (Array.isArray(email.attachments)) {\n  for (const att of email.attachments) {\n    if (att?.filename) attachmentNames.push(att.filename);\n  }\n}\n\nconst parseConfidence = amount !== null && amount > 0 ? 'high' : 'needs_review';\n\nreturn {\n  json: {\n    config: cfg,\n    message_id: messageId,\n    received_date: receivedDate,\n    vendor_name: vendorName,\n    invoice_number: invoiceNumber || 'N/A',\n    currency,\n    amount: amount !== null ? amount : '',\n    status: parseConfidence === 'high' ? 'Logged' : 'Needs Review',\n    attachment_names: attachmentNames.join(', '),\n    gmail_thread_url: threadId ? `https://mail.google.com/mail/u/0/#all/${threadId}` : '',\n    parse_confidence: parseConfidence,\n    parse_notes: parseNotes.join('; '),\n    logged_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "b2000001-0000-4000-8000-000000000003",
+      "name": "Parse Invoice Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.config.expenses_sheet_name }}",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "message_id",
+              "lookupValue": "={{ $json.message_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000004",
+      "name": "Check Existing Message ID",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        940,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-not-dup",
+              "leftValue": "={{ $json.message_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000005",
+      "name": "Filter New Invoices Only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-high-conf",
+              "leftValue": "={{ $('Parse Invoice Metadata').item.json.parse_confidence }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000006",
+      "name": "Check Amount Extracted",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b2000001-0000-4000-8000-000000000007",
+      "name": "Skip Duplicate Record",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Parse Invoice Metadata').item.json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Parse Invoice Metadata').item.json.config.expenses_sheet_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message_id": "={{ $('Parse Invoice Metadata').item.json.message_id }}",
+            "received_date": "={{ $('Parse Invoice Metadata').item.json.received_date }}",
+            "vendor_name": "={{ $('Parse Invoice Metadata').item.json.vendor_name }}",
+            "invoice_number": "={{ $('Parse Invoice Metadata').item.json.invoice_number }}",
+            "currency": "={{ $('Parse Invoice Metadata').item.json.currency }}",
+            "amount": "={{ $('Parse Invoice Metadata').item.json.amount }}",
+            "status": "={{ $('Parse Invoice Metadata').item.json.status }}",
+            "attachment_names": "={{ $('Parse Invoice Metadata').item.json.attachment_names }}",
+            "gmail_thread_url": "={{ $('Parse Invoice Metadata').item.json.gmail_thread_url }}",
+            "parse_notes": "={{ $('Parse Invoice Metadata').item.json.parse_notes }}",
+            "logged_at": "={{ $('Parse Invoice Metadata').item.json.logged_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_date",
+              "displayName": "received_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "attachment_names",
+              "displayName": "attachment_names",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "gmail_thread_url",
+              "displayName": "gmail_thread_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "parse_notes",
+              "displayName": "parse_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000008",
+      "name": "Append Verified Expense Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1860,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "markAsRead",
+        "messageId": "={{ $('Parse Invoice Metadata').item.json.message_id }}"
+      },
+      "id": "b2000001-0000-4000-8000-000000000009",
+      "name": "Mark Email as Processed",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2140,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Parse Invoice Metadata').item.json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Parse Invoice Metadata').item.json.config.review_sheet_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message_id": "={{ $('Parse Invoice Metadata').item.json.message_id }}",
+            "received_date": "={{ $('Parse Invoice Metadata').item.json.received_date }}",
+            "vendor_name": "={{ $('Parse Invoice Metadata').item.json.vendor_name }}",
+            "invoice_number": "={{ $('Parse Invoice Metadata').item.json.invoice_number }}",
+            "currency": "={{ $('Parse Invoice Metadata').item.json.currency }}",
+            "amount": "={{ $('Parse Invoice Metadata').item.json.amount }}",
+            "status": "={{ $('Parse Invoice Metadata').item.json.status }}",
+            "attachment_names": "={{ $('Parse Invoice Metadata').item.json.attachment_names }}",
+            "gmail_thread_url": "={{ $('Parse Invoice Metadata').item.json.gmail_thread_url }}",
+            "parse_notes": "={{ $('Parse Invoice Metadata').item.json.parse_notes }}",
+            "logged_at": "={{ $('Parse Invoice Metadata').item.json.logged_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_date",
+              "displayName": "received_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "attachment_names",
+              "displayName": "attachment_names",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "gmail_thread_url",
+              "displayName": "gmail_thread_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "parse_notes",
+              "displayName": "parse_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "logged_at",
+              "displayName": "logged_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000010",
+      "name": "Log to Manual Review Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1860,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Watch Incoming Invoice Emails": {
+      "main": [
+        [
+          {
+            "node": "Set Tracker Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Tracker Configuration": {
+      "main": [
+        [
+          {
+            "node": "Parse Invoice Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Invoice Metadata": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Message ID": {
+      "main": [
+        [
+          {
+            "node": "Filter New Invoices Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Invoices Only": {
+      "main": [
+        [
+          {
+            "node": "Check Amount Extracted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Duplicate Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Amount Extracted": {
+      "main": [
+        [
+          {
+            "node": "Append Verified Expense Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log to Manual Review Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Verified Expense Row": {
+      "main": [
+        [
+          {
+            "node": "Mark Email as Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

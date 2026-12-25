@@ -1,0 +1,533 @@
+{
+  "name": "Overdue Invoice Watchdog (Google Sheets to Gmail & Slack Escalation)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### How it works\nThis workflow runs every morning to scan your Google Sheets invoice ledger for unpaid, overdue invoices and automatically sends tiered payment reminders without spamming clients.\n\nIt calculates exact `days_overdue`, enforces a configurable cooldown window (`min_days_between_reminders`), and splits reminders into two tiers: **Gentle** (`1–13 days overdue`) sends a polite Gmail reminder, while **Urgent** (`14+ days overdue`) sends a firm Gmail notice and alerts your internal finance channel in Slack. After sending, it updates `last_reminded_at` and `reminder_count` in Google Sheets.\n\n### Setup\n1. Create a Google Sheet with an `Invoices` tab (Row 1 headers: `invoice_id`, `client_name`, `client_email`, `amount`, `currency`, `due_date`, `status`, `payment_link`, `last_reminded_at`, `reminder_count`).\n2. Connect your **Google Sheets OAuth2**, **Gmail OAuth2**, and **Slack OAuth2** credentials.\n3. Open **Set Watchdog Rules** and replace `REPLACE_WITH_YOUR_GOOGLE_SHEET_ID`, `sender_company_name`, and `slack_channel`.\n4. Test first using a sample invoice row addressed to your own email (one 3 days overdue, one 20 days overdue, and one already reminded today) to confirm cooldown and both tiers.\n\n### Customization\n- Adjust `min_days_between_reminders` or `urgent_overdue_days` in **Set Watchdog Rules**.\n- Edit the gentle and urgent email templates inside **Evaluate Overdue & Cooldown** to match your brand voice.",
+        "height": 740,
+        "width": 480,
+        "color": 1
+      },
+      "id": "d1000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Daily Schedule & Config\nTriggers every morning at 09:00 and loads Spreadsheet ID, cooldown days, and escalation threshold.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "d1000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Important Safety Check\nTest with your own email address first before connecting live client rows so real customers are never emailed unexpectedly.",
+        "height": 150,
+        "width": 360,
+        "color": 3
+      },
+      "id": "d1000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note - Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Read & Evaluate Invoices\nFetches invoice rows, checks `Unpaid` status and reminder cooldown, and generates tailored reminder copy.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "d1000001-0000-4000-8000-000000000004",
+      "name": "Sticky Note - Evaluate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Filter & Escalate\nSkips current or recently reminded invoices and splits actionable items into Gentle vs Urgent tiers.",
+        "height": 400,
+        "width": 540,
+        "color": 7
+      },
+      "id": "d1000001-0000-4000-8000-000000000005",
+      "name": "Sticky Note - Route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Send Reminders & Update Ledger\nSends client follow-up via Gmail, escalates urgent accounts to Slack, and writes back `last_reminded_at`.",
+        "height": 520,
+        "width": 660,
+        "color": 7
+      },
+      "id": "d1000001-0000-4000-8000-000000000006",
+      "name": "Sticky Note - Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "d2000001-0000-4000-8000-000000000001",
+      "name": "Run Daily at 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-sheet-id",
+              "name": "config.spreadsheet_id",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-sheet-name",
+              "name": "config.invoices_sheet_name",
+              "value": "Invoices",
+              "type": "string"
+            },
+            {
+              "id": "cfg-company",
+              "name": "config.sender_company_name",
+              "value": "Your Company Name",
+              "type": "string"
+            },
+            {
+              "id": "cfg-cooldown",
+              "name": "config.min_days_between_reminders",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "cfg-urgent",
+              "name": "config.urgent_overdue_days",
+              "value": 14,
+              "type": "number"
+            },
+            {
+              "id": "cfg-slack",
+              "name": "config.slack_channel",
+              "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000002",
+      "name": "Set Watchdog Rules",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.config.invoices_sheet_name }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000003",
+      "name": "Read Invoice Ledger",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Set Watchdog Rules').first().json.config || {};\nconst cooldownDays = Number(cfg.min_days_between_reminders ?? 7);\nconst urgentDays = Number(cfg.urgent_overdue_days ?? 14);\nconst company = cfg.sender_company_name || 'Our Finance Team';\nconst now = new Date();\nconst todayIso = now.toISOString().slice(0, 10);\n\nconst out = [];\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const status = String(row.status || '').trim().toLowerCase();\n  const email = String(row.client_email || '').trim();\n  const due = row.due_date ? new Date(row.due_date) : null;\n\n  let shouldRemind = false;\n  let daysOverdue = 0;\n  let tier = 'none';\n  let emailSubject = '';\n  let emailBody = '';\n\n  if (status === 'unpaid' && email && due && !Number.isNaN(due.getTime())) {\n    daysOverdue = Math.floor((now.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));\n    if (daysOverdue >= 1) {\n      let cooldownPassed = true;\n      if (row.last_reminded_at) {\n        const last = new Date(row.last_reminded_at);\n        if (!Number.isNaN(last.getTime())) {\n          const daysSinceLast = Math.floor((now.getTime() - last.getTime()) / (1000 * 60 * 60 * 24));\n          if (daysSinceLast < cooldownDays) cooldownPassed = false;\n        }\n      }\n      if (cooldownPassed) {\n        shouldRemind = true;\n        tier = daysOverdue >= urgentDays ? 'urgent' : 'gentle';\n        const amtStr = `${row.currency || 'USD'} ${row.amount || ''}`.trim();\n        const payLine = row.payment_link ? `\\nPayment link: ${row.payment_link}` : '';\n        if (tier === 'urgent') {\n          emailSubject = `Action Required: Invoice ${row.invoice_id} is ${daysOverdue} days overdue`;\n          emailBody = `Hi ${row.client_name || 'there'},\\n\\nThis is an urgent follow-up regarding Invoice ${row.invoice_id} for ${amtStr}, which was due on ${row.due_date} (${daysOverdue} days overdue).\\n\\nPlease confirm payment status or let us know if you need a revised copy.${payLine}\\n\\nThank you,\\n${company}`;\n        } else {\n          emailSubject = `Friendly Reminder: Invoice ${row.invoice_id} past due (${row.due_date})`;\n          emailBody = `Hi ${row.client_name || 'there'},\\n\\nJust a quick reminder that Invoice ${row.invoice_id} for ${amtStr} was due on ${row.due_date} (${daysOverdue} days ago).\\n\\nIf you have already submitted payment, please disregard this note.${payLine}\\n\\nBest regards,\\n${company}`;\n        }\n      }\n    }\n  }\n\n  const nextCount = Number(row.reminder_count || 0) + (shouldRemind ? 1 : 0);\n\n  out.push({\n    json: {\n      config: cfg,\n      invoice_id: String(row.invoice_id || ''),\n      client_name: String(row.client_name || ''),\n      client_email: email,\n      amount: row.amount ?? '',\n      currency: String(row.currency || 'USD'),\n      due_date: String(row.due_date || ''),\n      days_overdue: daysOverdue,\n      should_remind: shouldRemind,\n      tier,\n      email_subject: emailSubject,\n      email_body: emailBody,\n      last_reminded_at: todayIso,\n      reminder_count: nextCount\n    }\n  });\n}\n\nreturn out;"
+      },
+      "id": "d2000001-0000-4000-8000-000000000004",
+      "name": "Evaluate Overdue & Cooldown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-remind",
+              "leftValue": "={{ $json.should_remind }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000005",
+      "name": "Check Actionable Overdue",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-urgent",
+              "leftValue": "={{ $json.tier }}",
+              "rightValue": "urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000006",
+      "name": "Split Gentle vs Urgent",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d2000001-0000-4000-8000-000000000007",
+      "name": "Skip Current or Cooldown",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.client_email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000008",
+      "name": "Send Urgent Reminder Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1860,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Evaluate Overdue & Cooldown').item.json.config.slack_channel }}",
+          "mode": "id"
+        },
+        "text": "=Urgent overdue invoice alert: *{{ $('Evaluate Overdue & Cooldown').item.json.invoice_id }}* ({{ $('Evaluate Overdue & Cooldown').item.json.client_name }}) is *{{ $('Evaluate Overdue & Cooldown').item.json.days_overdue }} days overdue* ({{ $('Evaluate Overdue & Cooldown').item.json.currency }} {{ $('Evaluate Overdue & Cooldown').item.json.amount }}). Urgent reminder email sent.",
+        "otherOptions": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000009",
+      "name": "Alert Finance Team in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2140,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.client_email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000010",
+      "name": "Send Gentle Reminder Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1860,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Evaluate Overdue & Cooldown').item.json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Evaluate Overdue & Cooldown').item.json.config.invoices_sheet_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "invoice_id": "={{ $('Evaluate Overdue & Cooldown').item.json.invoice_id }}",
+            "last_reminded_at": "={{ $('Evaluate Overdue & Cooldown').item.json.last_reminded_at }}",
+            "reminder_count": "={{ $('Evaluate Overdue & Cooldown').item.json.reminder_count }}"
+          },
+          "matchingColumns": [
+            "invoice_id"
+          ],
+          "schema": [
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_reminded_at",
+              "displayName": "last_reminded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "reminder_count",
+              "displayName": "reminder_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d2000001-0000-4000-8000-000000000011",
+      "name": "Update Reminder Timestamp",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2140,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Run Daily at 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Set Watchdog Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Watchdog Rules": {
+      "main": [
+        [
+          {
+            "node": "Read Invoice Ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Invoice Ledger": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Overdue & Cooldown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Overdue & Cooldown": {
+      "main": [
+        [
+          {
+            "node": "Check Actionable Overdue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Actionable Overdue": {
+      "main": [
+        [
+          {
+            "node": "Split Gentle vs Urgent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Current or Cooldown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Gentle vs Urgent": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Gentle Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Alert Finance Team in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Finance Team in Slack": {
+      "main": [
+        [
+          {
+            "node": "Update Reminder Timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Gentle Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Update Reminder Timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

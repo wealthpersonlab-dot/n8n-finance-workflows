@@ -1,0 +1,611 @@
+{
+  "name": "Bank & Stripe CSV to Tax-Ready Category Classifier (Google Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "### How it works\nThis workflow watches a Google Drive folder for newly uploaded Bank or Stripe CSV exports, parses every transaction locally without paid AI APIs, assigns tax-ready accounting categories, and syncs clean rows to Google Sheets.\n\nEach transaction gets a deterministic `tx_hash` so re-uploading an overlapping statement updates existing rows instead of creating duplicates. High-confidence entries go to `Classified_Transactions`, while uncategorized items or high-value outliers above your threshold route to `Needs_Review` for quick human verification.\n\n### Setup\n1. Create a Google Drive folder (for example, `Bank-CSV-Inbox`) and copy its Folder ID into **Watch CSV Uploads in Drive**.\n2. Create a Google Sheet with two tabs: `Classified_Transactions` and `Needs_Review` (Row 1 headers: `tx_hash`, `tx_date`, `description`, `amount`, `currency`, `category`, `tax_deductible`, `review_status`, `source_file`, `processed_at`).\n3. Connect your **Google Drive OAuth2** and **Google Sheets OAuth2** credentials.\n4. Open **Set Classifier Configuration** and replace `REPLACE_WITH_YOUR_GOOGLE_SHEET_ID` with your Spreadsheet ID.\n5. Drop a sample CSV containing both known merchants (e.g., AWS, Stripe, Uber) and an unknown merchant into the Drive folder to verify both branches.\n\n### Customization\n- Add your recurring vendors or custom chart-of-accounts rules inside the `RULES` array in **Classify Tax Categories**.\n- Change `high_value_threshold` in **Set Classifier Configuration** to adjust when large transactions trigger manual review.",
+        "height": 740,
+        "width": 480,
+        "color": 1
+      },
+      "id": "c1000001-0000-4000-8000-000000000001",
+      "name": "Sticky Note - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Trigger & Settings\nDetects new CSV files in your Drive inbox folder and loads centralized Spreadsheet ID and review threshold settings.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c1000001-0000-4000-8000-000000000002",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Important Setup Step\nReplace placeholder Folder ID and Spreadsheet ID, and connect your own Google Drive & Google Sheets credentials before activating.",
+        "height": 150,
+        "width": 360,
+        "color": 3
+      },
+      "id": "c1000001-0000-4000-8000-000000000003",
+      "name": "Sticky Note - Warning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        210
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Download & Parse CSV\nDownloads the uploaded bank or Stripe CSV binary and converts every row into structured JSON items.",
+        "height": 300,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c1000001-0000-4000-8000-000000000004",
+      "name": "Sticky Note - Parse",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Classify & Route\nNormalizes common bank/Stripe columns, assigns tax categories locally, builds `tx_hash`, and separates review items.",
+        "height": 360,
+        "width": 540,
+        "color": 7
+      },
+      "id": "c1000001-0000-4000-8000-000000000005",
+      "name": "Sticky Note - Classify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Upsert to Google Sheets\nUses `tx_hash` as the matching key so re-running overlapping CSV exports never creates duplicate rows.",
+        "height": 460,
+        "width": 440,
+        "color": 7
+      },
+      "id": "c1000001-0000-4000-8000-000000000006",
+      "name": "Sticky Note - Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 15,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_DRIVE_FOLDER_ID",
+          "mode": "id"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000001",
+      "name": "Watch CSV Uploads in Drive",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-sheet-id",
+              "name": "config.spreadsheet_id",
+              "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "cfg-classified-tab",
+              "name": "config.classified_sheet_name",
+              "value": "Classified_Transactions",
+              "type": "string"
+            },
+            {
+              "id": "cfg-review-tab",
+              "name": "config.review_sheet_name",
+              "value": "Needs_Review",
+              "type": "string"
+            },
+            {
+              "id": "cfg-threshold",
+              "name": "config.high_value_threshold",
+              "value": 1000,
+              "type": "number"
+            },
+            {
+              "id": "cfg-currency",
+              "name": "config.default_currency",
+              "value": "USD",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000002",
+      "name": "Set Classifier Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000003",
+      "name": "Download CSV File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "options": {
+          "headerRow": true
+        }
+      },
+      "id": "c2000001-0000-4000-8000-000000000004",
+      "name": "Extract CSV Rows",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Set Classifier Configuration').first().json.config || {};\nconst sourceFile = $('Watch CSV Uploads in Drive').first().json.name || 'uploaded.csv';\nconst threshold = Number(cfg.high_value_threshold || 1000);\nconst defaultCurrency = cfg.default_currency || 'USD';\n\nconst RULES = [\n  { pattern: /aws|amazon web services|google cloud|gcp|azure|vercel|netlify|github|openai|anthropic|notion|slack|figma|zoom|adobe|canva|n8n|zapier|cloudflare/i, category: 'Software & Subscriptions', deductible: 'Yes' },\n  { pattern: /stripe fee|paypal fee|bank fee|wire fee|service charge|overdraft|monthly maintenance/i, category: 'Bank & Processing Fees', deductible: 'Yes' },\n  { pattern: /google ads|meta ads|facebook ads|linkedin ads|tiktok ads|mailchimp|convertkit/i, category: 'Advertising & Marketing', deductible: 'Yes' },\n  { pattern: /uber|lyft|delta|united|american airlines|airbnb|marriott|hilton|expedia|shell|chevron/i, category: 'Travel & Transit', deductible: 'Yes' },\n  { pattern: /starbucks|doordash|ubereats|chipotle|restaurant|cafe|coffee/i, category: 'Meals', deductible: 'Partial (50%)' },\n  { pattern: /comcast|verizon|at&t|t-mobile|electric|water|gas bill|utility|pg&e/i, category: 'Utilities & Telecom', deductible: 'Yes' },\n  { pattern: /staples|office depot|amazon mktp|best buy|apple store/i, category: 'Office & Equipment', deductible: 'Yes' },\n  { pattern: /upwork|fiverr|gusto|deel|contractor|freelance|legal|cpa|accounting/i, category: 'Contractors & Professional Services', deductible: 'Yes' },\n  { pattern: /stripe payout|deposit|client payment|invoice paid|direct deposit/i, category: 'Revenue / Income', deductible: 'N/A (Income)' },\n  { pattern: /transfer|payment thank you|autopay|credit card payment/i, category: 'Internal Transfer', deductible: 'No' }\n];\n\nfunction simpleHash(str) {\n  let h = 2166136261;\n  for (let i = 0; i < str.length; i++) {\n    h ^= str.charCodeAt(i);\n    h = Math.imul(h, 16777619);\n  }\n  return 'tx_' + (h >>> 0).toString(16).padStart(8, '0');\n}\n\nconst output = [];\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const dateRaw = r['Date'] || r['Transaction Date'] || r['Posting Date'] || r['Created (UTC)'] || r['date'] || '';\n  const descRaw = r['Description'] || r['Name'] || r['Merchant'] || r['Memo'] || r['description'] || '';\n  const amountRaw = r['Amount'] ?? r['Net'] ?? r['Total'] ?? r['amount'] ?? '';\n  const currencyRaw = r['Currency'] || r['currency'] || defaultCurrency;\n\n  const cleanedAmount = Number(String(amountRaw).replace(/[^0-9.-]/g, ''));\n  if (!descRaw && Number.isNaN(cleanedAmount)) continue;\n\n  let category = 'Uncategorized';\n  let deductible = 'Review';\n  for (const rule of RULES) {\n    if (rule.pattern.test(String(descRaw))) {\n      category = rule.category;\n      deductible = rule.deductible;\n      break;\n    }\n  }\n\n  const isHighValue = !Number.isNaN(cleanedAmount) && Math.abs(cleanedAmount) >= threshold;\n  const reviewStatus = (category === 'Uncategorized' || isHighValue) ? 'needs_review' : 'ready';\n  const txDate = String(dateRaw).trim().slice(0, 10);\n  const txHash = simpleHash(`${txDate}|${String(descRaw).trim().toLowerCase()}|${cleanedAmount}`);\n\n  output.push({\n    json: {\n      config: cfg,\n      tx_hash: txHash,\n      tx_date: txDate,\n      description: String(descRaw).trim(),\n      amount: Number.isNaN(cleanedAmount) ? 0 : cleanedAmount,\n      currency: String(currencyRaw).toUpperCase(),\n      category,\n      tax_deductible: deductible,\n      review_status: reviewStatus,\n      source_file: sourceFile,\n      processed_at: new Date().toISOString()\n    }\n  });\n}\n\nreturn output;"
+      },
+      "id": "c2000001-0000-4000-8000-000000000005",
+      "name": "Classify Tax Categories",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ready",
+              "leftValue": "={{ $json.review_status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000006",
+      "name": "Route by Review Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.config.classified_sheet_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tx_hash": "={{ $json.tx_hash }}",
+            "tx_date": "={{ $json.tx_date }}",
+            "description": "={{ $json.description }}",
+            "amount": "={{ $json.amount }}",
+            "currency": "={{ $json.currency }}",
+            "category": "={{ $json.category }}",
+            "tax_deductible": "={{ $json.tax_deductible }}",
+            "review_status": "={{ $json.review_status }}",
+            "source_file": "={{ $json.source_file }}",
+            "processed_at": "={{ $json.processed_at }}"
+          },
+          "matchingColumns": [
+            "tx_hash"
+          ],
+          "schema": [
+            {
+              "id": "tx_hash",
+              "displayName": "tx_hash",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tx_date",
+              "displayName": "tx_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "tax_deductible",
+              "displayName": "tax_deductible",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000007",
+      "name": "Upsert Classified Transactions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.config.spreadsheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $json.config.review_sheet_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "tx_hash": "={{ $json.tx_hash }}",
+            "tx_date": "={{ $json.tx_date }}",
+            "description": "={{ $json.description }}",
+            "amount": "={{ $json.amount }}",
+            "currency": "={{ $json.currency }}",
+            "category": "={{ $json.category }}",
+            "tax_deductible": "={{ $json.tax_deductible }}",
+            "review_status": "={{ $json.review_status }}",
+            "source_file": "={{ $json.source_file }}",
+            "processed_at": "={{ $json.processed_at }}"
+          },
+          "matchingColumns": [
+            "tx_hash"
+          ],
+          "schema": [
+            {
+              "id": "tx_hash",
+              "displayName": "tx_hash",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tx_date",
+              "displayName": "tx_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "tax_deductible",
+              "displayName": "tax_deductible",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source_file",
+              "displayName": "source_file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c2000001-0000-4000-8000-000000000008",
+      "name": "Upsert Review Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Watch CSV Uploads in Drive": {
+      "main": [
+        [
+          {
+            "node": "Set Classifier Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Classifier Configuration": {
+      "main": [
+        [
+          {
+            "node": "Download CSV File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download CSV File": {
+      "main": [
+        [
+          {
+            "node": "Extract CSV Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract CSV Rows": {
+      "main": [
+        [
+          {
+            "node": "Classify Tax Categories",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Tax Categories": {
+      "main": [
+        [
+          {
+            "node": "Route by Review Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Review Status": {
+      "main": [
+        [
+          {
+            "node": "Upsert Classified Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert Review Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
